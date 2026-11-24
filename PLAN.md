@@ -27,4 +27,5 @@ the user that this is the app they mean before building on it.
 Done when: reliable, or a simpler fallback is agreed.
 
 ## Phase 5: Daily-life polish
-Start at login, tune nag timing after a few days of real use.
+Start at login: done (scripts/install-login-item.sh, LaunchAgent `local.mochi.duck`).
+Still to do: tune nag timing after a few days of real use.

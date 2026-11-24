@@ -21,6 +21,9 @@ on the laptop needs attention. Clicking a bubble jumps to the thing that needs t
 - Native Swift + SwiftUI, built with Swift Package Manager. Xcode is not installed,
   only Command Line Tools, so there is no .xcodeproj.
 - Build and run: `scripts/build-app.sh` then `open build/Mochi.app`.
+- Starts at login via a LaunchAgent (`scripts/install-login-item.sh`, undo with `--remove`).
+  It runs build/Mochi.app in place, so after a rebuild restart it with
+  `launchctl kickstart -k gui/$(id -u)/local.mochi.duck`.
 - Test without real sources: right-click the duck for fake alerts, or launch with
   `MOCHI_DEMO=1` (fires two fake alerts) and `MOCHI_NAG_DELAY=8` (nag after 8 s).
 - The island is one fixed-size transparent panel above the menu bar. A 10 Hz timer
