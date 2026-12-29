@@ -30,10 +30,10 @@ clear_alert() {
   rm -f "$marker"
 }
 
-add_alert() { # add_alert <title>
+add_alert() { # add_alert <title> [kind: waiting, finished or failed]
   local detail url="" bundle="" app=""
   detail=$(basename "$cwd")
-  case "$detail" in scratch-*|"") detail="Claude session" ;; esac
+  case "$detail" in scratch-*|"") detail="Untitled session" ;; esac
 
   if [ -n "$CLAUDE_CODE_HOST_SESSION_ID" ]; then
     # Running inside the Claude desktop app: link straight to this session.
@@ -50,9 +50,9 @@ add_alert() { # add_alert <title>
     app="$bundle"
   fi
 
-  write "$(/usr/bin/jq -nc --arg key "$key" --arg title "$1" --arg detail "$detail" \
+  write "$(/usr/bin/jq -nc --arg key "$key" --arg title "$1" --arg kind "${2:-waiting}" --arg detail "$detail" \
     --arg url "$url" --arg bundle "$bundle" --arg app "$app" \
-    '{action:"add", key:$key, source:"claude", title:$title, detail:$detail}
+    '{action:"add", key:$key, source:"claude", kind:$kind, title:$title, detail:$detail}
      + (if $url != "" then {url:$url} else {} end)
      + (if $bundle != "" then {bundleID:$bundle} else {} end)
      + (if $app != "" then {sourceApp:$app} else {} end)')"
@@ -69,9 +69,9 @@ case "$event" in
   PostToolUse)  # Claude is working again, so any "waiting" bubble is stale
     [ -e "$marker" ] && clear_alert ;;
   Stop)
-    rm -f "$marker"; add_alert "Claude finished a task" ;;
+    rm -f "$marker"; add_alert "Claude finished a task" finished ;;
   StopFailure)
-    rm -f "$marker"; add_alert "Claude hit a problem" ;;
+    rm -f "$marker"; add_alert "Claude hit a problem" failed ;;
   UserPromptSubmit|SessionEnd)
     clear_alert ;;
 esac

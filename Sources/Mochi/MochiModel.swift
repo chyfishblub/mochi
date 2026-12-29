@@ -1,24 +1,14 @@
 import AppKit
 import SwiftUI
 
-enum Source: Equatable {
+enum Source: Int {
     case claude, chrome, grok
+    var name: String { ["Claude", "Chrome", "Grok"][rawValue] }
+}
 
-    var letter: String {
-        switch self {
-        case .claude: return "C"
-        case .chrome: return "Ch"
-        case .grok: return "G"
-        }
-    }
-
-    var color: Color {
-        switch self {
-        case .claude: return Color(red: 0.90, green: 0.52, blue: 0.36)
-        case .chrome: return Color(red: 0.42, green: 0.66, blue: 0.95)
-        case .grok: return Color(red: 0.72, green: 0.70, blue: 0.78)
-        }
-    }
+/// What happened. Decides the icon on the bubble and how Mochi acts.
+enum Kind: Int {
+    case waiting, finished, failed, tab
 }
 
 /// Where a click on the bubble takes the user.
@@ -32,6 +22,7 @@ enum Target: Equatable {
 struct AttentionItem: Identifiable, Equatable {
     let id = UUID()
     var source: Source
+    var kind: Kind = .waiting
     var title: String
     var detail: String
     var target: Target
@@ -87,8 +78,12 @@ final class MochiModel: ObservableObject {
 
     static let wing: CGFloat = 44
     static let rowHeight: CGFloat = 54
-    static let rowSpacing: CGFloat = 8
-    static let duckSize: CGFloat = 80
+    static let rowSpacing: CGFloat = 9
+    /// Black frame around the meadow, and the space between the meadow's edge and the bubbles.
+    static let frame: CGFloat = 6
+    static let padding: CGFloat = 14
+    /// Mochi stands about this tall, so the meadow is never shorter.
+    static let minContent: CGFloat = 92
     static let maxRows = 4
 
     var visibleItems: [AttentionItem] { items.filter { $0.snoozedUntil == nil } }
@@ -108,12 +103,39 @@ final class MochiModel: ObservableObject {
         let rows = CGFloat(max(1, min(count, MochiModel.maxRows)))
         var content = rows * MochiModel.rowHeight + (rows - 1) * MochiModel.rowSpacing
         if count > MochiModel.maxRows { content += 22 }
-        content = max(content, MochiModel.duckSize)
-        let width = max(430, collapsedSize.width + 150)
-        return CGSize(width: width, height: metrics.menuBarHeight + 8 + content + 14)
+        content = max(content, MochiModel.minContent)
+        let width = max(460, collapsedSize.width + 150)
+        return CGSize(width: width, height: metrics.menuBarHeight + content + MochiModel.padding * 2 + MochiModel.frame)
     }
 
     var islandSize: CGSize { expanded ? expandedSize : collapsedSize }
+
+    // MARK: What Mochi is doing
+
+    /// The face in the closed notch. Published only when it changes, so an idle Mochi costs almost nothing.
+    @Published private(set) var face: Face = .open
+
+    /// A short reaction (a happy hop, a nap) that briefly overrides the usual pose.
+    @Published private var reaction: Pose?
+    private var reactionUntil = Date.distantPast
+
+    var pose: Pose {
+        if let reaction { return reaction }
+        if nagging { return .flap }
+        guard let item = visibleItems.first(where: { $0.id == hoveredItem }) ?? visibleItems.first else { return .bath }
+        switch item.kind {
+        case .waiting: return .deliver
+        case .finished: return .done
+        case .failed: return .worry
+        case .tab: return .alert
+        }
+    }
+
+    private func react(_ pose: Pose, for seconds: TimeInterval) {
+        reaction = pose
+        reactionUntil = Date().addingTimeInterval(seconds)
+        present(for: seconds)
+    }
 
     // MARK: Items
 
@@ -146,6 +168,7 @@ final class MochiModel: ObservableObject {
             break
         }
         dismiss(item)
+        react(.happy, for: 1.4)
     }
 
     func dismiss(_ item: AttentionItem) {
@@ -155,6 +178,7 @@ final class MochiModel: ObservableObject {
     func snooze(_ item: AttentionItem, minutes: Double) {
         guard let i = items.firstIndex(where: { $0.id == item.id }) else { return }
         items[i].snoozedUntil = Date().addingTimeInterval(minutes * 60)
+        react(.sleep, for: 1.8)
     }
 
     func addTest(_ kind: TestAlert) {
@@ -163,19 +187,19 @@ final class MochiModel: ObservableObject {
         case .claudeWaiting:
             add(AttentionItem(source: .claude, title: "Claude needs your answer", detail: "Landing page session", target: claude))
         case .claudeFinished:
-            add(AttentionItem(source: .claude, title: "Claude finished a task", detail: "Brand book session", target: claude))
+            add(AttentionItem(source: .claude, kind: .finished, title: "Claude finished a task", detail: "Brand book session", target: claude))
         case .claudeError:
-            add(AttentionItem(source: .claude, title: "Claude hit a problem", detail: "Fitness tracker session", target: claude))
+            add(AttentionItem(source: .claude, kind: .failed, title: "Claude hit a problem", detail: "Fitness tracker session", target: claude))
         case .chromeTab:
-            add(AttentionItem(source: .chrome, title: "A Chrome tab wants you", detail: "Linear · 3 unread", target: .app(bundleID: "com.google.Chrome")))
+            add(AttentionItem(source: .chrome, kind: .tab, title: "A Chrome tab wants you", detail: "Linear · 3 unread", target: .app(bundleID: "com.google.Chrome")))
         case .grokReply:
-            add(AttentionItem(source: .grok, title: "Grok finished replying", detail: "Grok app", target: .appPath("/Applications/Grok Bot.app")))
+            add(AttentionItem(source: .grok, kind: .finished, title: "Grok finished replying", detail: "New answer", target: .appPath("/Applications/Grok Bot.app")))
         }
     }
 
     // MARK: Timing
 
-    private func present(for seconds: TimeInterval) {
+    func present(for seconds: TimeInterval) {
         presentUntil = max(presentUntil, Date().addingTimeInterval(seconds))
         if !presenting { presenting = true }
     }
@@ -220,6 +244,11 @@ final class MochiModel: ObservableObject {
             present(for: 8)
             Quack.play()
         }
+
+        if reaction != nil, now >= reactionUntil { reaction = nil }
+
+        let nextFace = Face.at(now, waiting: !visibleItems.isEmpty, restless: restless)
+        if face != nextFace { face = nextFace }
 
         let stillPresenting = now < presentUntil
         if presenting != stillPresenting { presenting = stillPresenting }

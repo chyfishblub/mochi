@@ -5,7 +5,8 @@ cd "$(dirname "$0")/.."
 swift build -c release
 APP=build/Mochi.app
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp Resources/*.wav Resources/*.png "$APP/Contents/Resources/"
 cp .build/release/Mochi "$APP/Contents/MacOS/Mochi"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>

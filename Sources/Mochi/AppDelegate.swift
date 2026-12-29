@@ -4,7 +4,7 @@ import SwiftUI
 /// One fixed-size transparent panel that floats above the menu bar.
 /// The island is drawn inside it; the panel itself never resizes.
 final class IslandPanel: NSPanel {
-    static let size = CGSize(width: 480, height: 360)
+    static let size = CGSize(width: 500, height: 400)
 
     init() {
         super.init(
@@ -61,10 +61,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let env = ProcessInfo.processInfo.environment
         if let s = env["MOCHI_NAG_DELAY"], let v = Double(s) { model.nagDelay = v }
+        if let folder = env["MOCHI_LIVESHOT"] { photographLive(into: folder) }
         if env["MOCHI_DEMO"] != nil {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.model.addTest(.claudeWaiting) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { self.model.addTest(.chromeTab) }
         }
+    }
+
+    /// Opens the island the way it opens in real use, twice empty and once with alerts, and
+    /// photographs the real window each time, both while it opens and after it settles.
+    private func photographLive(into folder: String) {
+        func at(_ delay: Double, _ action: @escaping @MainActor () -> Void) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated(action) }
+        }
+        for (i, name) in ["clear-1", "clear-2", "waiting"].enumerated() {
+            let start = 1 + Double(i) * 3.5
+            at(start) {
+                if name == "waiting" { [.claudeWaiting, .chromeTab, .claudeFinished].forEach(self.model.addTest) }
+                self.model.present(for: 2)
+            }
+            at(start + 0.3) { Snapshot.live(self.panel, to: "\(folder)/live-\(name)-opening.png") }
+            at(start + 1.7) { Snapshot.live(self.panel, to: "\(folder)/live-\(name)-open.png") }
+        }
+        at(10.5) { NSApp.terminate(nil) }
     }
 
     private func screenUnderMouse() -> NSScreen? {

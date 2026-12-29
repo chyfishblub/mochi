@@ -3,13 +3,15 @@ import AppKit
 /// Other programs talk to Mochi by dropping small JSON files into its inbox folder.
 /// The Claude hook script (hooks/claude-hook.sh) is the first of them.
 ///
-///   { "action": "add", "key": "claude:<session>", "source": "claude",
+///   { "action": "add", "key": "claude:<session>", "source": "claude", "kind": "waiting",
 ///     "title": "...", "detail": "...", "url": "claude://...", "sourceApp": "<bundle id>" }
 ///   { "action": "clear", "key": "claude:<session>" }
 struct InboxMessage: Decodable {
     var action: String
     var key: String
     var source: String?
+    /// waiting, finished, failed or tab
+    var kind: String?
     var title: String?
     var detail: String?
     var url: String?
@@ -51,13 +53,20 @@ enum Inbox {
         case "grok": source = .grok
         default: source = .claude
         }
+        let kind: Kind
+        switch m.kind {
+        case "finished": kind = .finished
+        case "failed": kind = .failed
+        case "tab": kind = .tab
+        default: kind = .waiting
+        }
         var target = Target.none
         if let s = m.url, let url = URL(string: s) {
             target = .url(url)
         } else if let id = m.bundleID {
             target = .app(bundleID: id)
         }
-        var item = AttentionItem(source: source, title: m.title ?? "Something needs you", detail: m.detail ?? "", target: target)
+        var item = AttentionItem(source: source, kind: kind, title: m.title ?? "Something needs you", detail: m.detail ?? "", target: target)
         item.key = m.key
         if let app = m.sourceApp, NSWorkspace.shared.frontmostApplication?.bundleIdentifier == app {
             item.quiet = true

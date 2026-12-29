@@ -1,11 +1,15 @@
 # Mochi
 
-Mochi is a doodle duck that lives in the Mac notch and tells Fish when something
+Mochi is a pixel duck that lives in the Mac notch and tells Fish when something
 on the laptop needs attention. Clicking a bubble jumps to the thing that needs them.
 
 ## Decisions (made by the user, do not re-ask)
 
-- **Character:** a little doodle duck named Mochi. Hand-drawn look, wobbly lines.
+- **Character:** Mochi, a pixel-art yellow duckling ("Butterbean") wearing an upside-down
+  purple flower as a hat. Chosen over a mallard, a pink duck and three swans (see `design/`).
+- **Look:** pixel art. The open panel is a misty green meadow in a black frame; bubbles are
+  cream with a pixel outline and lilac edge; text stays in a clear rounded font.
+- **Quack:** the real recording the user chose from Pixabay (`Resources/CREDITS.md`).
 - **Home:** the notch, Dynamic Island style. Idle = tiny peek (head and eyes only).
   On a screen without a notch it sits at the top centre. It follows the screen in use.
 - **Watches:** Claude sessions (waiting for an answer, finished, errored),
@@ -28,6 +32,12 @@ on the laptop needs attention. Clicking a bubble jumps to the thing that needs t
   `MOCHI_DEMO=1` (fires two fake alerts) and `MOCHI_NAG_DELAY=8` (nag after 8 s).
 - The island is one fixed-size transparent panel above the menu bar. A 10 Hz timer
   checks the mouse position to drive hover and click-through. Do not resize the panel.
+
+- Art is generated: edit `design/mochi_pixels.py` / `design/export_sprites.py`, then run
+  `python design/export_sprites.py` (needs Pillow). Row and column order must match
+  `Sources/Mochi/Sprites.swift`. Preview without a window: `MOCHI_SNAPSHOT=<folder>`.
+  Always check the real window too: `MOCHI_LIVESHOT=<folder>` (the two can differ).
+- No `@State`: its macro plugin needs full Xcode. Keep view state in MochiModel.
 
 ## Plan
 
