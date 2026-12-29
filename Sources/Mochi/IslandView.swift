@@ -119,7 +119,25 @@ struct IslandView: View {
         Button("Test: Claude hit a problem") { model.addTest(.claudeError) }
         Button("Test: Chrome tab") { model.addTest(.chromeTab) }
         Button("Test: Grok replied") { model.addTest(.grokReply) }
+        Button("Test: Claude Duet message") { model.addTest(.duetMessage) }
         Button("Test: Quack") { Quack.play() }
+        Divider()
+        switch model.chrome {
+        case .granted: Text("Chrome tabs: connected")
+        case .notRunning: Text("Chrome tabs: Chrome is closed")
+        case .unknown: Text("Chrome tabs: waiting for permission")
+        case .denied:
+            Button("Chrome tabs: turn on in System Settings…") {
+                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!)
+            }
+        }
+        if !model.ignoredSites.isEmpty {
+            Menu("Ignored websites") {
+                ForEach(model.ignoredSites, id: \.self) { site in
+                    Button("Stop ignoring \(site)") { model.unignore(site: site) }
+                }
+            }
+        }
         Divider()
         Button("Quit Mochi") { NSApplication.shared.terminate(nil) }
     }
@@ -223,6 +241,7 @@ private struct BubbleRow: View {
             Button("Snooze 10 minutes") { model.snooze(item, minutes: 10) }
             Button("Snooze 1 hour") { model.snooze(item, minutes: 60) }
             Divider()
+            if let site = item.site { Button("Ignore \(site)") { model.ignore(site: site) } }
             Button("Dismiss") { model.dismiss(item) }
         }
     }

@@ -16,15 +16,15 @@ Claude Code hooks (Notification, Stop, error) tell Mochi a session is waiting,
 finished or errored. Clicking opens that session, or at least the Claude app.
 Done when: a real session in another window makes Mochi pop and the click lands there.
 
-## Phase 3: Chrome tabs
-Small extension reports tabs that want attention; click jumps to the exact tab.
-Done when: a background tab getting an unread count triggers a bubble.
+## Phase 3: Chrome tabs — done, tested live (unread noticed, click lands on the exact tab)
+Reads unread counts in tab titles through Chrome's scripting support instead of an extension:
+one Allow click, and it covers every Chrome profile. Sites can be ignored by right-click.
+Limit: sites that do not put a count in the tab title are not seen.
 
-## Phase 4: Grok Mac app
-Detect a reply finishing while the user is elsewhere. Experimental: no official signal.
-Note: the installed "Grok Bot.app" has bundle id `com.anysphere.sand`. Confirm with
-the user that this is the app they mean before building on it.
-Done when: reliable, or a simpler fallback is agreed.
+## Phase 4: Grok and Claude Duet — built, needs a real message to confirm
+Grok Bot ("com.anysphere.sand") and the Claude Duet Mac app are watched through their Dock
+badges, tested with a stand-in app. Duet is not installed on this Mac; if used in Chrome it
+relies on the tab title showing a count, which is unconfirmed.
 
 ## Phase 5: Daily-life polish
 Start at login: done (scripts/install-login-item.sh, LaunchAgent `local.mochi.duck`).

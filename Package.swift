@@ -5,6 +5,7 @@ let package = Package(
     name: "Mochi",
     platforms: [.macOS(.v14)],
     targets: [
-        .executableTarget(name: "Mochi", path: "Sources/Mochi")
+        .executableTarget(name: "Mochi", path: "Sources/Mochi",
+                          swiftSettings: [.enableUpcomingFeature("BareSlashRegexLiterals")])
     ]
 )

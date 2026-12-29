@@ -51,6 +51,7 @@ enum Inbox {
         switch m.source {
         case "chrome": source = .chrome
         case "grok": source = .grok
+        case "duet": source = .duet
         default: source = .claude
         }
         let kind: Kind

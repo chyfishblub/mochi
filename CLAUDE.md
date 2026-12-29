@@ -39,6 +39,15 @@ on the laptop needs attention. Clicking a bubble jumps to the thing that needs t
   Always check the real window too: `MOCHI_LIVESHOT=<folder>` (the two can differ).
 - No `@State`: its macro plugin needs full Xcode. Keep view state in MochiModel.
 
+## Where alerts come from
+- **Claude sessions:** `hooks/claude-hook.sh` drops files in the inbox folder (`Inbox.swift`).
+- **Chrome tabs:** `ChromeWatcher.swift` reads tab titles every 3 s through Chrome's scripting
+  support and looks for unread counts like "(3)". No extension. macOS asks once, and again after
+  every rebuild because the app is ad-hoc signed. Only a count that goes up makes a bubble.
+- **Grok Bot and Claude Duet apps:** `BadgeWatcher.swift` reads their Dock badges. Duet's bundle
+  ID is undocumented, so it is matched by name. Duet on the web is a Chrome tab at claude.ai/duet.
+- Testing: `open --env MOCHI_LOG=<file> build/Mochi.app` notes what the watchers see.
+
 ## Plan
 
 See PLAN.md. Phases end in something the user can try.

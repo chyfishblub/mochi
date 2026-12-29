@@ -40,6 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var timer: Timer?
     private var currentScreen: NSScreen?
     private var tickCount = 0
+    private var watchers: Watchers?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let folder = ProcessInfo.processInfo.environment["MOCHI_SNAPSHOT"] {
@@ -60,6 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         timer = t
 
         let env = ProcessInfo.processInfo.environment
+        if env["MOCHI_LIVESHOT"] == nil { watchers = Watchers(model: model) }
         if let s = env["MOCHI_NAG_DELAY"], let v = Double(s) { model.nagDelay = v }
         if let folder = env["MOCHI_LIVESHOT"] { photographLive(into: folder) }
         if env["MOCHI_DEMO"] != nil {
@@ -128,6 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         tickCount += 1
         if tickCount % 5 == 0 { Inbox.drain(into: model) }
 
+        watchers?.tick(now: now)
         model.pointer(inside: inside, now: now)
         model.tick(now: now)
     }

@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 
 enum Source: Int {
-    case claude, chrome, grok
-    var name: String { ["Claude", "Chrome", "Grok"][rawValue] }
+    case claude, chrome, grok, duet
+    var name: String { ["Claude", "Chrome", "Grok", "Claude Duet"][rawValue] }
 }
 
 /// What happened. Decides the icon on the bubble and how Mochi acts.
@@ -16,6 +16,7 @@ enum Target: Equatable {
     case app(bundleID: String)
     case appPath(String)
     case url(URL)
+    case chromeTab(String)
     case none
 }
 
@@ -33,6 +34,8 @@ struct AttentionItem: Identifiable, Equatable {
     var key: String?
     /// Arrived while the user was already in that app: count it, but do not pop open or nag.
     var quiet = false
+    /// The website a Chrome alert came from, so it can be ignored.
+    var site: String?
 }
 
 struct IslandMetrics: Equatable {
@@ -55,7 +58,7 @@ struct IslandMetrics: Equatable {
 }
 
 enum TestAlert {
-    case claudeWaiting, claudeFinished, claudeError, chromeTab, grokReply
+    case claudeWaiting, claudeFinished, claudeError, chromeTab, grokReply, duetMessage
 }
 
 @MainActor
@@ -90,6 +93,26 @@ final class MochiModel: ObservableObject {
     var expanded: Bool { hovered || presenting }
     /// True once anything has been ignored long enough to be nagged about.
     var restless: Bool { visibleItems.contains { $0.lastNagAt != nil } }
+
+    // MARK: Connections
+
+    /// Whether macOS lets Mochi see Chrome's tabs.
+    @Published var chrome = Permission.unknown
+    /// Websites the user told Mochi to stop mentioning.
+    @Published private(set) var ignoredSites: [String] = UserDefaults.standard.stringArray(forKey: "ignoredSites") ?? []
+    /// Brings a Chrome tab to the front. Set by Watchers.
+    var showChromeTab: (String) -> Void = { _ in }
+
+    func ignore(site: String) {
+        if !ignoredSites.contains(site) { ignoredSites.append(site) }
+        items.removeAll { $0.site == site }
+        UserDefaults.standard.set(ignoredSites, forKey: "ignoredSites")
+    }
+
+    func unignore(site: String) {
+        ignoredSites.removeAll { $0 == site }
+        UserDefaults.standard.set(ignoredSites, forKey: "ignoredSites")
+    }
 
     // MARK: Geometry
 
@@ -150,8 +173,25 @@ final class MochiModel: ObservableObject {
         if item.quiet { items.insert(item, at: 0) } else { add(item) }
     }
 
+    /// An unread count that went up. One already listed just gets the new text, so a busy chat
+    /// does not keep popping open, and a snoozed one stays snoozed.
+    func update(_ item: AttentionItem) {
+        if let i = items.firstIndex(where: { $0.key == item.key }) {
+            items[i].title = item.title
+            items[i].detail = item.detail
+        } else {
+            receive(item)
+        }
+    }
+
     func clear(key: String) {
-        items.removeAll { $0.key == key }
+        if items.contains(where: { $0.key == key }) { items.removeAll { $0.key == key } }
+    }
+
+    func clear(prefix: String) {
+        if items.contains(where: { $0.key?.hasPrefix(prefix) == true }) {
+            items.removeAll { $0.key?.hasPrefix(prefix) == true }
+        }
     }
 
     func open(_ item: AttentionItem) {
@@ -164,6 +204,8 @@ final class MochiModel: ObservableObject {
             NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: path), configuration: .init())
         case .url(let url):
             NSWorkspace.shared.open(url)
+        case .chromeTab(let id):
+            showChromeTab(id)
         case .none:
             break
         }
@@ -194,6 +236,8 @@ final class MochiModel: ObservableObject {
             add(AttentionItem(source: .chrome, kind: .tab, title: "A Chrome tab wants you", detail: "Linear · 3 unread", target: .app(bundleID: "com.google.Chrome")))
         case .grokReply:
             add(AttentionItem(source: .grok, kind: .finished, title: "Grok finished replying", detail: "New answer", target: .appPath("/Applications/Grok Bot.app")))
+        case .duetMessage:
+            add(AttentionItem(source: .duet, kind: .tab, title: "Claude Duet has something new", detail: "1 unread", target: .url(URL(string: "https://claude.ai/duet")!)))
         }
     }
 

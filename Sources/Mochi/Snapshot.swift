@@ -37,6 +37,7 @@ enum Snapshot {
         shot("7-open-full", metrics: notch, tests: [.claudeWaiting, .claudeError, .chromeTab, .grokReply, .claudeFinished], hovered: true)
         shot("8-hover", metrics: notch, tests: [.claudeWaiting, .claudeError], hovered: true, over: 1)
         shot("9-nagging", metrics: notch, tests: [.claudeWaiting], hovered: true, nagging: true)
+        shot("10-duet", metrics: notch, tests: [.chromeTab, .grokReply, .duetMessage], hovered: true)
         shot("5-external-peek", metrics: plain, tests: [.claudeFinished], hovered: false)
         shot("6-external-open", metrics: plain, tests: [.claudeError], hovered: true, nagging: true)
     }
