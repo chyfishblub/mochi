@@ -1,6 +1,6 @@
 # Mochi
 
-Mochi is a pixel duck that lives in the Mac notch and tells Fish when something
+Mochi is a pixel duck that lives in the Mac notch and tells you when something
 on the laptop needs attention. Clicking a bubble jumps to the thing that needs them.
 
 ## Decisions (made by the user, do not re-ask)
@@ -9,7 +9,7 @@ on the laptop needs attention. Clicking a bubble jumps to the thing that needs t
   purple flower as a hat. Chosen over a mallard, a pink duck and three swans (see `design/`).
 - **Look:** pixel art. The open panel is a misty green meadow in a black frame; bubbles are
   cream with a pixel outline and lilac edge; text stays in a clear rounded font.
-- **Quack:** the real recording the user chose from Pixabay (`Resources/CREDITS.md`).
+- **Quack:** the real recording the user chose, public domain (`Resources/CREDITS.md`).
 - **Home:** the notch, Dynamic Island style. Idle = tiny peek (head and eyes only).
   On a screen without a notch it sits at the top centre. It follows the screen in use.
 - **Watches:** Claude sessions (waiting for an answer, finished, errored),

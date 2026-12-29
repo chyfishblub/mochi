@@ -1,0 +1,74 @@
+# Mochi
+
+A pixel duckling in a flower hat who lives in your Mac's notch and tells you when something needs you.
+Click a bubble and Mochi takes you straight there.
+
+![Mochi's panel with alerts from Claude, Chrome and Grok](preview/7-open-full.png)
+
+## What Mochi watches
+
+| | Mochi notices when | A click opens |
+|---|---|---|
+| **Claude Code sessions** | Claude has a question, finishes, or hits a problem | The Claude app or your terminal |
+| **Chrome tabs** | The unread number in a tab's title goes up, like "(3) Slack" | That exact tab |
+| **Grok Bot** | Its Dock badge goes up | Grok Bot |
+| **Claude Duet** | Its Dock badge, or the number on its Chrome tab, goes up | Claude Duet |
+
+Mochi is gentle first: a silent bubble. Ignore it for three minutes and Mochi flaps and quacks.
+Right-click a bubble to snooze it or ignore that website. On a screen without a notch, Mochi sits at the top centre.
+
+![Mochi's twelve actions](design/mochi-final.gif)
+
+## Install
+
+You need macOS 15 or later and Apple's Command Line Tools (`xcode-select --install`). Xcode is not needed.
+
+```bash
+git clone https://github.com/chyfishblub/mochi.git
+cd mochi
+scripts/build-app.sh
+open build/Mochi.app
+```
+
+macOS asks once whether Mochi may control Google Chrome. That is how it reads tab titles and jumps to a tab.
+It asks again after each rebuild.
+
+Then, if you like:
+
+```bash
+scripts/connect-claude.sh       # let Claude Code sessions tell Mochi when they need you
+scripts/install-login-item.sh   # start Mochi when you log in
+```
+
+Both can be undone with `--remove`. Keep the folder where it is, because both point to it.
+
+To try Mochi without waiting for a real alert, hover over the notch, right-click the duck and pick a **Test** option.
+
+## Privacy
+
+Mochi makes no network connections and has no analytics. Chrome tab titles and addresses are read every three seconds
+and kept only in memory, and incognito windows are skipped. The Claude hook passes on what happened and the project's
+folder name, not your conversation.
+
+## Limits
+
+- Websites that do not put an unread number in the tab title are not noticed.
+- Grok Bot and Claude Duet have been tested with a stand-in app, not yet with real messages.
+- The Dock badge is read from macOS's `lsappinfo` tool, whose output Apple could change.
+
+## Make it your own
+
+The art is drawn by code in `design/`, so you can change the duck, the hat or the garden and export it again.
+Other apps can send Mochi alerts by dropping a small JSON file in its inbox folder: see `Sources/Mochi/Inbox.swift`.
+`CLAUDE.md` explains how the project works, for people and for AI coding tools.
+
+## Credits and licence
+
+The code is open source under the [MIT licence](LICENSE).
+Mochi's character and art are under [CC BY-NC 4.0](LICENSE-ART.md): share and remix them with credit, but not commercially.
+
+The quack is a public domain recording: see [Resources/CREDITS.md](Resources/CREDITS.md).
+Built with [Claude Code](https://claude.com/claude-code).
+
+Mochi is an independent project, not affiliated with or endorsed by Anthropic, Google, xAI or Cursor.
+Their product names are trademarks of their owners.
