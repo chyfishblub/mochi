@@ -9,12 +9,29 @@ enum Snapshot {
         let notch = IslandMetrics(menuBarHeight: 32, notchWidth: 185, hasNotch: true)
         let plain = IslandMetrics(menuBarHeight: 25, notchWidth: 0, hasNotch: false)
 
-        func shot(_ name: String, metrics: IslandMetrics, tests: [TestAlert], hovered: Bool, nagging: Bool = false, over: Int? = nil, tasks: [DayTask] = []) {
+        func shot(_ name: String, metrics: IslandMetrics, tests: [TestAlert], hovered: Bool, nagging: Bool = false, over: Int? = nil, tasks: [DayTask] = [], popped: Bool = false,
+                  focus: (length: TimeInterval, done: TimeInterval)? = nil, prompt: FocusPrompt? = nil, setup: Bool = false,
+                  events: [DayEvent] = [], now: Date = Date()) {
             let model = MochiModel()
             model.metrics = metrics
+            model.quack = {}
             model.setTasks(tasks)
+            if let focus, let task = tasks.first {
+                model.openSetup(for: task)
+                model.setup?.length = focus.length
+                model.setup?.checkIn = .hourly
+                model.startFocus(now: Date() - focus.done)
+                model.updateShownElapsed(Date())
+                model.focusPrompt = prompt
+            }
+            if setup, let task = tasks.first {
+                model.openSetup(for: task)
+                model.setup?.length = 4 * 3600
+                model.setup?.checkIn = .hourly
+            }
+            if !events.isEmpty { model.setEvents(events, now: now) }
             tests.forEach { model.addTest($0) }
-            model.presenting = false
+            model.presenting = popped
             model.hovered = hovered
             model.nagging = nagging
             if nagging, !model.items.isEmpty { model.items[0].lastNagAt = Date() }
@@ -40,12 +57,29 @@ enum Snapshot {
         shot("9-nagging", metrics: notch, tests: [.claudeWaiting], hovered: true, nagging: true)
         shot("10-duet", metrics: notch, tests: [.chromeTab, .grokReply, .duetMessage], hovered: true)
         let day: TimeInterval = 86_400
-        shot("11-today", metrics: notch, tests: [.claudeWaiting], hovered: true, tasks: [
+        shot("11-today", metrics: notch, tests: [.chromeTab, .grokReply, .claudeWaiting], hovered: true, tasks: [
             DayTask(title: "Send the brand book to print", addedAt: Date() - 2 * day),
             DayTask(title: "Reply to the workshop group", addedAt: Date() - day),
             DayTask(title: "Sketch three landing page ideas"),
             DayTask(title: "Water the plants", doneAt: Date()),
         ])
+        shot("12-popup", metrics: notch, tests: [.claudeWaiting], hovered: false, popped: true)
+        let work = [DayTask(title: "Landing page"), DayTask(title: "Reply to the workshop group")]
+        let hours: TimeInterval = 3600
+        shot("13-focus-closed", metrics: notch, tests: [], hovered: false, tasks: work, focus: (4 * hours, 1.32 * hours))
+        shot("14-focus-open", metrics: notch, tests: [.claudeFinished, .chromeTab], hovered: true, tasks: work, focus: (4 * hours, 1.32 * hours))
+        shot("15-check-in", metrics: notch, tests: [], hovered: false, tasks: work, popped: true, focus: (4 * hours, hours), prompt: .checkIn(hours))
+        shot("16-focus-setup", metrics: notch, tests: [], hovered: true, tasks: work, setup: true)
+        shot("17-focus-done", metrics: notch, tests: [], hovered: false, tasks: work, popped: true, focus: (4 * hours, 4 * hours), prompt: .finished)
+        // A made-up day, seen at 1:52 PM.
+        let midnight = Calendar.current.startOfDay(for: Date())
+        func made(_ title: String, _ from: Double, _ to: Double, allDay: Bool = false, link: String? = nil) -> DayEvent {
+            DayEvent(id: title, title: title, start: midnight + from * hours, end: midnight + to * hours, allDay: allDay, link: link.flatMap(URL.init))
+        }
+        let plan = [made("Pay the studio rent", 0, 24, allDay: true), made("Lunch walk", 13, 14.25), made("Poster ideas", 16, 18), made("Dinner", 19.5, 20.5)]
+        shot("18-calendar", metrics: notch, tests: [], hovered: true, tasks: work, events: plan, now: midnight + 13.87 * hours)
+        shot("19-event-soon", metrics: notch, tests: [], hovered: false, popped: true,
+             events: [made("Workshop call", 14, 15, link: "https://meet.google.com/abc-defg-hij")], now: midnight + 13.87 * hours)
         shot("5-external-peek", metrics: plain, tests: [.claudeFinished], hovered: false)
         shot("6-external-open", metrics: plain, tests: [.claudeError], hovered: true, nagging: true)
     }

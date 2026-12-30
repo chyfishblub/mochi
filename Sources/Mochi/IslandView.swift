@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct IslandView: View {
@@ -20,13 +21,19 @@ struct IslandView: View {
                     .transition(.opacity)
             }
         }
-        .frame(width: size.width, height: size.height)
+        .frame(width: size.width, height: size.height, alignment: .top)
         .clipShape(shape)
         .animation(spring, value: expanded)
         .animation(spring, value: model.visibleItems.count)
         .animation(spring, value: model.tasks)
-        .animation(spring, value: model.showsTasks)
+        .animation(spring, value: model.showsNotepad)
+        .animation(spring, value: model.showAllAlerts)
+        .animation(spring, value: model.showDone)
+        .animation(spring, value: model.showAllEvents)
+        .animation(spring, value: model.agenda)
         .animation(spring, value: model.metrics)
+        .animation(spring, value: model.setup)
+        .animation(spring, value: model.focus?.taskID)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
@@ -38,91 +45,113 @@ struct IslandView: View {
         // Whole or half points keep the pixels crisp.
         let scale: CGFloat = m.menuBarHeight >= 32 ? 1.5 : 1
 
-        return HStack(spacing: 0) {
-            ZStack {
-                if count > 0 {
-                    Text("\(count)")
-                        .font(.system(size: 12, weight: .heavy, design: .rounded))
-                        .foregroundStyle(Sprites.plum)
-                        .frame(width: 22, height: 18)
-                        .background(PixelRect(unit: 2, steps: [2, 1]).fill(Sprites.lilac))
-                        .transition(.scale)
+        return VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                ZStack {
+                    if let focus = model.focus {
+                        HStack(spacing: 4) {
+                            Text(model.focusPrompt == .finished ? "Done" : FocusText.clock(focus.length - model.shownElapsed))
+                                .font(.system(size: 12.5, weight: .heavy, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(focus.isRunning ? Sprites.cream : Sprites.lilac.opacity(0.7))
+                            if count > 0 {
+                                Rectangle().fill(Sprites.lilac).frame(width: 6, height: 6)
+                            }
+                        }
+                    } else if count > 0 {
+                        Text("\(count)")
+                            .font(.system(size: 12, weight: .heavy, design: .rounded))
+                            .foregroundStyle(Sprites.plum)
+                            .frame(width: 22, height: 18)
+                            .background(PixelRect(unit: 2, steps: [2, 1]).fill(Sprites.lilac))
+                            .transition(.scale)
+                    }
                 }
+                .frame(width: model.wingWidth)
+
+                Color.clear.frame(width: m.hasNotch ? m.notchWidth : 6)
+
+                PixelImage(image: Sprites.face(model.face), scale: scale)
+                    .frame(width: model.wingWidth, height: m.menuBarHeight, alignment: .bottom)
+                    .contentShape(Rectangle())
+                    .contextMenu { mochiMenu }
             }
-            .frame(width: MochiModel.wing)
+            .frame(height: m.menuBarHeight)
 
-            Color.clear.frame(width: m.hasNotch ? m.notchWidth : 6)
-
-            PixelImage(image: Sprites.face(model.face), scale: scale)
-                .frame(width: MochiModel.wing, height: m.menuBarHeight, alignment: .bottom)
-                .contentShape(Rectangle())
-                .contextMenu { mochiMenu }
+            if model.focus != nil {
+                GrowBar(fraction: model.focusFraction, marks: model.focusMarks)
+                    .padding(.horizontal, 10)
+                    .frame(height: MochiModel.growBarHeight)
+            }
         }
-        .frame(height: m.menuBarHeight)
     }
 
-    // MARK: Open: a little meadow with everything that is waiting
+    // MARK: Open: a little meadow with one bubble, and the notepad when the user looks
 
     private var expandedContent: some View {
-        let m = model.metrics
-        let items = model.visibleItems
-        // Newest at the bottom, right beside Mochi, like a chat.
-        let shown = Array(items.prefix(MochiModel.maxRows).reversed())
-
-        return VStack(spacing: 0) {
+        VStack(spacing: 0) {
             HStack {
-                Text("Mochi says…")
+                Text(heading)
+                    .lineLimit(1)
                 Spacer()
-                Text(status(waiting: items.count))
+                Text(status)
                     .foregroundStyle(Sprites.lilac)
             }
             .font(.system(size: 12, weight: .bold, design: .rounded))
             .foregroundStyle(Sprites.cream)
             .padding(.horizontal, 18)
-            .frame(height: m.menuBarHeight)
+            .frame(height: model.metrics.menuBarHeight)
 
-            ZStack(alignment: .bottomLeading) {
-                Meadow()
-
-                MochiSprite(pose: model.pose)
-                    .padding(.leading, 2)
-                    .padding(.bottom, 5)
-                    .contextMenu { mochiMenu }
-
-                VStack(spacing: MochiModel.rowSpacing) {
-                    if items.isEmpty {
-                        EmptyBubble()
-                    } else {
-                        if items.count > shown.count {
-                            Text("+ \(items.count - shown.count) older")
-                                .font(.system(size: 11, weight: .bold, design: .rounded))
-                                .foregroundStyle(Sprites.plum)
-                                .frame(height: 13)
-                        }
-                        ForEach(shown) { item in
-                            BubbleRow(item: item, hasTail: item.id == shown.last?.id, model: model)
-                                .transition(.scale(scale: 0.7, anchor: .leading).combined(with: .opacity))
-                        }
+            Meadow()
+                .overlay(alignment: .bottom) {
+                    if model.focus != nil, model.setup == nil {
+                        GrowBar(fraction: model.focusFraction, marks: model.focusMarks)
+                            .frame(height: 9)
+                            .padding(.horizontal, 9)
+                            .padding(.bottom, 3)
                     }
                 }
-                .frame(maxHeight: .infinity)
-                .padding(.leading, 126)
-                .padding(.trailing, MochiModel.padding)
-            }
-            .padding(.horizontal, MochiModel.frame)
-            .padding(.bottom, MochiModel.frame)
+                .overlay(alignment: .bottomLeading) {
+                    MochiSprite(pose: model.pose)
+                        .padding(.leading, 2)
+                        .padding(.bottom, 5)
+                        .contextMenu { mochiMenu }
+                }
+                .overlay(alignment: .topLeading) {
+                    HeadlineBubble(model: model)
+                        .padding(.top, 12)
+                        .padding(.leading, 126)
+                        .padding(.trailing, 14)
+                }
+                .frame(height: MochiModel.gardenHeight)
+                .padding(.horizontal, MochiModel.frame)
+                .padding(.bottom, MochiModel.frame)
 
-            if model.showsTasks {
-                TodayCard(model: model)
-                    .padding(.horizontal, MochiModel.frame)
-                    .padding(.bottom, MochiModel.frame)
-                    .transition(.opacity)
+            if model.showsNotepad {
+                Group {
+                    if let setup = model.setup {
+                        SetupCard(model: model, setup: setup)
+                            .frame(height: max(SetupCard.height(custom: setup.custom), model.setupFloor))
+                    } else {
+                        Notepad(model: model)
+                    }
+                }
+                .padding(.horizontal, MochiModel.frame)
+                .padding(.bottom, MochiModel.frame)
+                .transition(.opacity)
             }
         }
     }
 
-    private func status(waiting: Int) -> String {
+    private var heading: String {
+        if model.setup != nil { return "New focus" }
+        return model.focusTask?.title ?? "Mochi says…"
+    }
+
+    private var status: String {
+        if model.focus != nil, model.setup == nil { return model.focusStatus }
         var parts: [String] = []
+        let waiting = model.visibleItems.count
         if waiting > 0 { parts.append("\(waiting) waiting") }
         if model.openTasks > 0 { parts.append("\(model.openTasks) to do") }
         return parts.isEmpty ? "All clear" : parts.joined(separator: " · ")
@@ -130,13 +159,19 @@ struct IslandView: View {
 
     @ViewBuilder
     private var mochiMenu: some View {
-        Button("Test: Claude needs an answer") { model.addTest(.claudeWaiting) }
-        Button("Test: Claude finished") { model.addTest(.claudeFinished) }
-        Button("Test: Claude hit a problem") { model.addTest(.claudeError) }
-        Button("Test: Chrome tab") { model.addTest(.chromeTab) }
-        Button("Test: Grok replied") { model.addTest(.grokReply) }
-        Button("Test: Claude Duet message") { model.addTest(.duetMessage) }
-        Button("Test: Quack") { Quack.play() }
+        Menu("Test") {
+            Button("Claude needs an answer") { model.addTest(.claudeWaiting) }
+            Button("Claude finished") { model.addTest(.claudeFinished) }
+            Button("Claude hit a problem") { model.addTest(.claudeError) }
+            Button("Chrome tab") { model.addTest(.chromeTab) }
+            Button("Grok replied") { model.addTest(.grokReply) }
+            Button("Claude Duet message") { model.addTest(.duetMessage) }
+            Button("Event in 8 minutes") { model.addTest(.event) }
+            Button("Quack") { Quack.play() }
+            if model.focus?.isRunning == true {
+                Button("Focus: skip to the next check-in") { model.skipToNextCheckIn() }
+            }
+        }
         Divider()
         switch model.chrome {
         case .granted: Text("Chrome tabs: connected")
@@ -146,6 +181,22 @@ struct IslandView: View {
             Button("Chrome tabs: turn on in System Settings…") {
                 NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!)
             }
+        }
+        switch model.calendarAccess {
+        case .granted:
+            Menu("Calendars") {
+                ForEach(model.calendars) { choice in
+                    Toggle("\(choice.name) (\(choice.account))", isOn: Binding(
+                        get: { !model.hiddenCalendars.contains(choice.id) },
+                        set: { model.setCalendar(choice.id, shown: $0) }
+                    ))
+                }
+            }
+        case .denied:
+            Button("Calendar: turn on in System Settings…") {
+                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars")!)
+            }
+        default: Text("Calendar: waiting for permission")
         }
         if !model.ignoredSites.isEmpty {
             Menu("Ignored websites") {
@@ -175,20 +226,207 @@ private struct Meadow: View {
     }
 }
 
+/// The single most important thing right now, with at most three buttons.
+private struct HeadlineBubble: View {
+    @ObservedObject var model: MochiModel
+
+    struct Choice {
+        let title: String
+        let action: () -> Void
+    }
+
+    var body: some View {
+        if model.setup != nil {
+            bubble("Let's focus!", model.setupClash().map { "Heads up: \($0.title) at \($0.start.clockTime)" } ?? "I'll keep the rest quiet.")
+        } else {
+            switch model.headline {
+            case .ask: question
+            case .focus: session
+            case .alert: alert
+            case .allClear: bubble("All clear!", model.nextUp ?? "Nothing needs you right now.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var alert: some View {
+        if let item = model.headlineItem, let event = model.event(for: item) {
+            bubble(item.title, item.detail, flower: Sprites.flower(item.source, item.kind), choices: choices(item, event))
+                .onTapGesture { model.open(item) }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Calendar: \(item.title), \(item.detail)")
+        } else if let item = model.headlineItem {
+            TimelineView(.periodic(from: .now, by: 20)) { timeline in
+                bubble(item.title, "\(item.detail) · \(ago(item.arrivedAt, now: timeline.date))",
+                       flower: Sprites.flower(item.source, item.kind),
+                       choices: [
+                           Choice(title: "Open") { model.open(item) },
+                           Choice(title: "Snooze 10 min") { model.snooze(item, minutes: 10) },
+                           Choice(title: "Dismiss") { model.dismiss(item) },
+                       ])
+            }
+            .onTapGesture { model.open(item) }
+            .alertMenu(item, model)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("\(item.source.name): \(item.title), \(item.detail)")
+        }
+    }
+
+    private func choices(_ item: AttentionItem, _ event: DayEvent) -> [Choice] {
+        let gotIt = Choice(title: "Got it") { model.dismiss(item) }
+        if event.link != nil { return [Choice(title: "Join") { model.open(item) }, gotIt] }
+        if event.isMeeting { return [gotIt, Choice(title: "Open Calendar") { model.open(item) }] }
+        if model.focus != nil { return [gotIt, Choice(title: "Switch to it") { model.openSetup(for: event) }] }
+        return [Choice(title: "Focus on it") { model.openSetup(for: event) }, gotIt]
+    }
+
+    @ViewBuilder
+    private var question: some View {
+        let task = model.focusTask?.title ?? "your task"
+        switch model.focusPrompt {
+        case .checkIn(let point):
+            bubble("\(FocusText.milestone(point)) in!", "Still on \(task)?", choices: [
+                Choice(title: "Still on it") { model.stillOnIt() },
+                Choice(title: "I drifted") { model.drifted() },
+            ])
+        case .drifted:
+            bubble("No worries.", "Back to \(task)?", choices: [
+                Choice(title: "Back to it") { model.backToIt() },
+                Choice(title: "Take a break") { model.takeBreak() },
+            ])
+        case .finished:
+            bubble("\(FocusText.milestone(model.shownElapsed)) done!", "How did \(task) go?", choices: [
+                Choice(title: "Tick it off") { model.tickOffFocus() },
+                Choice(title: "+30 min") { model.addHalfHour() },
+                Choice(title: "Not finished") { model.endFocus() },
+            ])
+        case .wake:
+            bubble("Welcome back!", "Carry on with \(task)?", choices: [
+                Choice(title: "Carry on") { model.carryOn() },
+                Choice(title: "Stop") { model.endFocus() },
+            ])
+        case nil:
+            EmptyView()
+        }
+    }
+
+    @ViewBuilder
+    private var session: some View {
+        if let focus = model.focus {
+            let done = model.shownElapsed
+            if focus.isRunning {
+                let next = focus.checkPoints.first { $0 > done }
+                bubble(done < 60 ? "Off we go!" : "\(FocusText.span(done)) in. Going well!",
+                       next.map { "Next check-in in \(FocusText.span($0 - done, roundingUp: true))" }
+                           ?? "\(FocusText.span(focus.length - done, roundingUp: true)) to go",
+                       choices: [
+                           Choice(title: "Pause") { model.pauseOrResume() },
+                           Choice(title: "+15 min") { model.extendFocus(minutes: 15) },
+                           Choice(title: "Finish") { model.finishEarly() },
+                       ])
+            } else {
+                bubble("Paused at \(FocusText.span(done))", "\(model.focusTask?.title ?? "Your task") can wait a moment.", choices: [
+                    Choice(title: "Resume") { model.pauseOrResume() },
+                    Choice(title: "Finish") { model.finishEarly() },
+                    Choice(title: "Stop") { model.endFocus() },
+                ])
+            }
+        }
+    }
+
+    private func bubble(_ title: String, _ detail: String, flower: CGImage? = nil, choices: [Choice] = []) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                if let flower { PixelImage(image: flower, scale: 2) }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                        .foregroundStyle(Sprites.plum)
+                        .lineLimit(1)
+                    Text(detail)
+                        .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                        .foregroundStyle(Sprites.plumSoft)
+                        .lineLimit(1)
+                }
+            }
+            .frame(height: choices.isEmpty ? nil : 34)
+            if !choices.isEmpty {
+                HStack(spacing: 6) {
+                    ForEach(Array(choices.enumerated()), id: \.offset) { index, choice in
+                        PixelButton(title: choice.title, primary: index == 0, action: choice.action)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: choices.isEmpty ? 58 : 92)
+        .background(BubbleBox(hasTail: true))
+        .contentShape(Rectangle())
+    }
+
+    private func ago(_ date: Date, now: Date) -> String {
+        let minutes = Int(now.timeIntervalSince(date) / 60)
+        if minutes < 1 { return "just now" }
+        if minutes < 60 { return "\(minutes) min ago" }
+        return "\(minutes / 60) hr ago"
+    }
+}
+
+/// A chunky pixel button.
+struct PixelButton: View {
+    let title: String
+    var primary = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12, weight: .bold, design: .rounded))
+                .foregroundStyle(Sprites.plum)
+                .fixedSize()
+                .padding(.horizontal, 10)
+                .frame(height: 24)
+                .background {
+                    ZStack {
+                        PixelRect(unit: 2, steps: [1]).fill(Sprites.ink)
+                        PixelRect(unit: 2, steps: [1]).fill(primary ? Sprites.lilac : .white).padding(2)
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+extension View {
+    /// The right-click choices every alert offers.
+    @MainActor
+    func alertMenu(_ item: AttentionItem, _ model: MochiModel) -> some View {
+        contextMenu {
+            Button("Snooze 10 minutes") { model.snooze(item, minutes: 10) }
+            Button("Snooze 1 hour") { model.snooze(item, minutes: 60) }
+            Divider()
+            if let site = item.site { Button("Ignore \(site)") { model.ignore(site: site) } }
+            Button("Dismiss") { model.dismiss(item) }
+        }
+    }
+}
+
 /// Cream speech bubble with a pixel outline, a lilac lower edge and an optional tail toward Mochi.
 struct BubbleBox: View {
-    var highlighted = false
     var hasTail = false
 
     var body: some View {
         ZStack {
             PixelRect().fill(Sprites.ink.opacity(0.22)).offset(y: 4)
             PixelRect().fill(Sprites.ink)
-            PixelRect().fill(highlighted ? Sprites.lilac : Sprites.lilacPale).padding(2)
-            PixelRect().fill(highlighted ? .white : Sprites.cream).padding(2).padding(.bottom, 4)
+            PixelRect().fill(Sprites.lilacPale).padding(2)
+            PixelRect().fill(Sprites.cream).padding(2).padding(.bottom, 4)
         }
         .overlay(alignment: .leading) {
-            if hasTail { Tail(fill: highlighted ? .white : Sprites.cream).offset(x: -8) }
+            if hasTail { Tail(fill: Sprites.cream).offset(x: -8) }
         }
     }
 }
@@ -208,82 +446,5 @@ private struct Tail: View {
             }
         }
         .frame(width: 10, height: 14)
-    }
-}
-
-private struct BubbleRow: View {
-    let item: AttentionItem
-    let hasTail: Bool
-    @ObservedObject var model: MochiModel
-
-    var body: some View {
-        let hovering = model.hoveredItem == item.id
-
-        Button {
-            model.open(item)
-        } label: {
-            HStack(spacing: 9) {
-                PixelImage(image: Sprites.flower(item.source, item.kind), scale: 2)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(item.title)
-                        .font(.system(size: 14, weight: .bold, design: .rounded))
-                        .foregroundStyle(Sprites.plum)
-                        .lineLimit(1)
-                    TimelineView(.periodic(from: .now, by: 20)) { timeline in
-                        Text("\(item.detail) · \(ago(item.arrivedAt, now: timeline.date))")
-                            .font(.system(size: 11.5, weight: .medium, design: .rounded))
-                            .foregroundStyle(Sprites.plumSoft)
-                            .lineLimit(1)
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.leading, 10)
-            .padding(.trailing, 8)
-            .padding(.bottom, 3)
-            .frame(height: MochiModel.rowHeight)
-            .background(BubbleBox(highlighted: hovering, hasTail: hasTail))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .offset(y: hovering ? -2 : 0)
-        .animation(.easeOut(duration: 0.12), value: hovering)
-        .onHover { inside in
-            if inside { model.hoveredItem = item.id } else if model.hoveredItem == item.id { model.hoveredItem = nil }
-        }
-        .accessibilityLabel("\(item.source.name): \(item.title), \(item.detail)")
-        .contextMenu {
-            Button("Snooze 10 minutes") { model.snooze(item, minutes: 10) }
-            Button("Snooze 1 hour") { model.snooze(item, minutes: 60) }
-            Divider()
-            if let site = item.site { Button("Ignore \(site)") { model.ignore(site: site) } }
-            Button("Dismiss") { model.dismiss(item) }
-        }
-    }
-
-    private func ago(_ date: Date, now: Date) -> String {
-        let minutes = Int(now.timeIntervalSince(date) / 60)
-        if minutes < 1 { return "just now" }
-        if minutes < 60 { return "\(minutes) min ago" }
-        return "\(minutes / 60) hr ago"
-    }
-}
-
-private struct EmptyBubble: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text("All clear!")
-                .font(.system(size: 14, weight: .bold, design: .rounded))
-                .foregroundStyle(Sprites.plum)
-            Text("Nothing needs you right now.")
-                .font(.system(size: 11.5, weight: .medium, design: .rounded))
-                .foregroundStyle(Sprites.plumSoft)
-        }
-        .padding(.horizontal, 14)
-        .padding(.bottom, 3)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: MochiModel.rowHeight)
-        .background(BubbleBox(hasTail: true))
     }
 }

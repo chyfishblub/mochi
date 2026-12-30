@@ -52,9 +52,10 @@ peek.save(f"{OUT}/peek.png")
 
 # bubble icons: a flower coloured by source, with a glyph for what happened
 GLYPHS = {"waiting": [".##.", "#..#", "..#.", "....", "..#."], "finished": ["....", "...#", "#.#.", ".#..", "...."],
-          "failed": [".##.", ".##.", ".##.", "....", ".##."], "tab": ["....", ".##.", ".##.", "....", "...."]}
+          "failed": [".##.", ".##.", ".##.", "....", ".##."], "tab": ["....", ".##.", ".##.", "....", "...."],
+          "event": [".#..", ".#..", ".##.", "....", "...."]}
 SOURCES = {"claude": ("F6A184", "DB7455"), "chrome": ("8FC1F5", "5B93D6"), "grok": ("C9B8E4", "9A83C4"),
-           "duet": ("FFD97A", "E5AE3F")}
+           "duet": ("FFD97A", "E5AE3F"), "calendar": ("A5D79A", "74B06C")}
 I = 17
 icons = Image.new("RGBA", (I * len(GLYPHS), I * len(SOURCES)))
 for r, (c, cs) in enumerate(SOURCES.values()):

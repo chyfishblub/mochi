@@ -2,13 +2,13 @@ import AppKit
 import SwiftUI
 
 enum Source: Int {
-    case claude, chrome, grok, duet
-    var name: String { ["Claude", "Chrome", "Grok", "Claude Duet"][rawValue] }
+    case claude, chrome, grok, duet, calendar
+    var name: String { ["Claude", "Chrome", "Grok", "Claude Duet", "Calendar"][rawValue] }
 }
 
 /// What happened. Decides the icon on the bubble and how Mochi acts.
 enum Kind: Int {
-    case waiting, finished, failed, tab
+    case waiting, finished, failed, tab, event
 }
 
 /// Where a click on the bubble takes the user.
@@ -58,13 +58,18 @@ struct IslandMetrics: Equatable {
 }
 
 enum TestAlert {
-    case claudeWaiting, claudeFinished, claudeError, chromeTab, grokReply, duetMessage
+    case claudeWaiting, claudeFinished, claudeError, chromeTab, grokReply, duetMessage, event
 }
 
 @MainActor
 final class MochiModel: ObservableObject {
-    @Published var items: [AttentionItem] = []
-    @Published var hovered = false
+    @Published var items: [AttentionItem] = [] { didSet { if hovered { holdHeadline() } } }
+    @Published var hovered = false {
+        didSet {
+            guard hovered != oldValue else { return }
+            if hovered { holdHeadline() } else { tidyUp() }
+        }
+    }
     @Published var presenting = false
     @Published var nagging = false
     @Published var metrics = IslandMetrics()
@@ -75,31 +80,135 @@ final class MochiModel: ObservableObject {
     var nagDelay: TimeInterval = 180
     var nagRepeat: TimeInterval = 300
 
-    private var presentUntil = Date.distantPast
+    var presentUntil = Date.distantPast
     private var insideSince: Date?
     private var lastInside = Date.distantPast
 
     static let wing: CGFloat = 44
-    static let rowHeight: CGFloat = 54
-    static let rowSpacing: CGFloat = 9
-    /// Black frame around the meadow, and the space between the meadow's edge and the bubbles.
+    /// Black frame around the meadow and the notepad.
     static let frame: CGFloat = 6
-    static let padding: CGFloat = 14
-    /// Mochi stands about this tall, so the meadow is never shorter.
-    static let minContent: CGFloat = 92
-    static let maxRows = 4
+    /// Always the same, so the bubble never moves when the notepad opens under it.
+    static let gardenHeight: CGFloat = 126
+    /// Alerts listed under "Needs you" before "+2 more".
+    static let shownAlerts = 3
 
     var visibleItems: [AttentionItem] { items.filter { $0.snoozedUntil == nil } }
-    var expanded: Bool { hovered || presenting || typing }
+    var expanded: Bool { hovered || presenting || typing || keepOpen }
     /// True once anything has been ignored long enough to be nagged about.
-    var restless: Bool { visibleItems.contains { $0.lastNagAt != nil } }
+    var restless: Bool { visibleItems.contains { $0.lastNagAt != nil && interrupts($0) } }
+    /// Holds the panel open for the live window test.
+    @Published var keepOpen = false
+
+    // MARK: Focus (see MochiModel+Focus.swift)
+
+    @Published var focus: Focus? {
+        didSet {
+            guard focus != oldValue else { return }
+            if oldValue?.isRunning == true, focus?.isRunning != true { quietEndedAt = Date() }
+            saveFocus()
+            if hovered { holdHeadline() }
+        }
+    }
+    @Published var focusPrompt: FocusPrompt? { didSet { if hovered { holdHeadline() } } }
+    /// The question on screen has gone a minute without an answer.
+    @Published var promptStale = false
+    @Published var setup: FocusSetup?
+    /// Time focused so far, as last drawn.
+    @Published var shownElapsed: TimeInterval = 0
+    var lastChoice = FocusStore()
+    var focusFile: URL?
+    var promptUntil = Date.distantPast
+    /// Alerts held back during a session start counting towards a nag from here.
+    var quietEndedAt = Date.distantPast
+    /// The setup card is never shorter than the notepad it replaced, so it does not slip from under the mouse.
+    var setupFloor: CGFloat = 0
+    var quack: () -> Void = { Quack.play() }
+
+    // MARK: Calendar (see MochiModel+Calendar.swift)
+
+    var events: [DayEvent] = []
+    @Published var agenda = Agenda()
+    @Published var calendarAccess = Permission.unknown
+    @Published var calendars: [CalendarChoice] = []
+    var hiddenCalendars = Set(UserDefaults.standard.stringArray(forKey: "hiddenCalendars") ?? [])
+    @Published var showAllEvents = false
+    @Published var hoveredEvent: String?
+    var announced: [String: Announced] = [:]
+    var lastCalendarTick = Date.distantPast
+
+    // MARK: The one bubble
+
+    /// What the bubble holds on to while the mouse is on Mochi, so it never swaps under a click.
+    @Published private var held: Headline?
+    @Published var showAllAlerts = false
+
+    var headline: Headline {
+        if let held, stillStands(held) { return held }
+        return Headline.pick(visibleItems, session: session, asking: focusPrompt != nil, stale: promptStale)
+    }
+
+    private func stillStands(_ headline: Headline) -> Bool {
+        switch headline {
+        case .alert(let id): visibleItems.contains { $0.id == id }
+        case .focus: focus != nil && focusPrompt == nil
+        case .ask: focusPrompt != nil
+        case .allClear: false
+        }
+    }
+
+    var headlineItem: AttentionItem? {
+        guard case .alert(let id) = headline else { return nil }
+        return visibleItems.first { $0.id == id }
+    }
+
+    /// Everything waiting that is not already in the bubble.
+    private var otherItems: [AttentionItem] {
+        let top = headlineItem?.id
+        return visibleItems.filter { $0.id != top }
+    }
+
+    var alertRows: [AttentionItem] { showAllAlerts ? otherItems : Array(otherItems.prefix(MochiModel.shownAlerts)) }
+    var hiddenAlerts: Int { otherItems.count - alertRows.count }
+
+    private func holdHeadline() {
+        if let held, stillStands(held) { return }
+        let next = Headline.pick(visibleItems, session: session, asking: focusPrompt != nil, stale: promptStale)
+        if held != next { held = next }
+    }
+
+    /// The user did something that should change the bubble.
+    func releaseBubble() {
+        held = nil
+        if hovered { holdHeadline() }
+    }
+
+    /// The panel closed: the next look starts fresh.
+    private func tidyUp() {
+        guard !typing else { return }
+        held = nil
+        setup = nil
+        showAllAlerts = false
+        showDone = false
+        showAllEvents = false
+        justTicked = []
+    }
 
     // MARK: Today's list
 
     @Published private(set) var tasks: [DayTask] = []
     @Published var hoveredTask: UUID?
     /// The add-a-task field is open and has the keyboard.
-    @Published var typing = false { didSet { if typing != oldValue { onTyping(typing) } } }
+    @Published var typing = false {
+        didSet {
+            guard typing != oldValue else { return }
+            onTyping(typing)
+            if !typing, !hovered { tidyUp() }
+        }
+    }
+    /// Finished tasks are folded away unless the user asks for them.
+    @Published var showDone = false
+    /// Tasks ticked since the panel opened stay in view, struck through, until it closes.
+    @Published private(set) var justTicked: Set<UUID> = []
     @Published var draft = ""
     /// Set when the field is changing an existing task rather than adding one.
     private var editingTask: UUID?
@@ -112,12 +221,15 @@ final class MochiModel: ObservableObject {
     /// Unfinished first, finished at the bottom.
     var orderedTasks: [DayTask] { tasks.filter { $0.doneAt == nil } + tasks.filter { $0.doneAt != nil } }
     var openTasks: Int { tasks.filter { $0.doneAt == nil }.count }
-    /// Only when the user looks: an alert popping out does not bring the list with it.
-    var showsTasks: Bool { hovered || typing }
+    var shownTasks: [DayTask] { orderedTasks.filter { $0.doneAt == nil || showDone || justTicked.contains($0.id) } }
+    /// Only when the user looks: something popping out shows the garden and bubble alone.
+    var showsNotepad: Bool { hovered || typing || keepOpen }
+    var notepadHeight: CGFloat { Notepad.height(alerts: alertRows.count, hidden: hiddenAlerts, today: todayRows) }
 
     func loadTasks(from file: URL, now: Date = Date()) {
         tasksFile = file
         tasks = TaskFile.load(file).rolledOver(to: now)
+        loadFocus(beside: file, now: now)
     }
 
     func setTasks(_ new: [DayTask]) {
@@ -156,6 +268,8 @@ final class MochiModel: ObservableObject {
 
     func toggle(_ task: DayTask) {
         let finishing = task.doneAt == nil
+        if finishing { justTicked.insert(task.id) }
+        if finishing, task.id == focus?.taskID { endFocus() }
         setTasks(tasks.map { var t = $0; if t.id == task.id { t.doneAt = finishing ? Date() : nil }; return t })
         if finishing { react(openTasks == 0 ? .done : .happy, for: openTasks == 0 ? 2.5 : 1.2) }
     }
@@ -164,6 +278,8 @@ final class MochiModel: ObservableObject {
 
     func remove(_ task: DayTask) {
         if editingTask == task.id { cancelDraft() }
+        if task.id == focus?.taskID { endFocus() }
+        if task.id == setup?.taskID { setup = nil }
         setTasks(tasks.filter { $0.id != task.id })
     }
 
@@ -196,21 +312,21 @@ final class MochiModel: ObservableObject {
 
     // MARK: Geometry
 
+    /// Wider while focusing, to fit the clock.
+    var wingWidth: CGFloat { focus == nil ? MochiModel.wing : 56 }
+    static let growBarHeight: CGFloat = 8
+
     var collapsedSize: CGSize {
         let gap = metrics.hasNotch ? metrics.notchWidth : 6
-        return CGSize(width: gap + MochiModel.wing * 2, height: metrics.menuBarHeight)
+        return CGSize(width: gap + wingWidth * 2, height: metrics.menuBarHeight + (focus == nil ? 0 : MochiModel.growBarHeight))
     }
 
-    private var tasksHeight: CGFloat { showsTasks ? TodayCard.height(tasks: tasks.count) + MochiModel.frame : 0 }
-
     var expandedSize: CGSize {
-        let count = visibleItems.count
-        let rows = CGFloat(max(1, min(count, MochiModel.maxRows)))
-        var content = rows * MochiModel.rowHeight + (rows - 1) * MochiModel.rowSpacing
-        if count > MochiModel.maxRows { content += 22 }
-        content = max(content, MochiModel.minContent)
-        let width = max(460, collapsedSize.width + 150)
-        return CGSize(width: width, height: metrics.menuBarHeight + content + MochiModel.padding * 2 + MochiModel.frame + tasksHeight)
+        var height = metrics.menuBarHeight + MochiModel.gardenHeight + MochiModel.frame
+        if showsNotepad {
+            height += (setup.map { max(SetupCard.height(custom: $0.custom), setupFloor) } ?? notepadHeight) + MochiModel.frame
+        }
+        return CGSize(width: max(460, collapsedSize.width + 150), height: height)
     }
 
     var islandSize: CGSize { expanded ? expandedSize : collapsedSize }
@@ -227,18 +343,31 @@ final class MochiModel: ObservableObject {
     var pose: Pose {
         if let reaction { return reaction }
         if nagging { return .flap }
-        guard let item = visibleItems.first(where: { $0.id == hoveredItem }) ?? visibleItems.first else {
-            return openTasks > 0 ? .idle : .bath
+        if let hovering = visibleItems.first(where: { $0.id == hoveredItem }) { return pose(for: hovering) }
+        if setup != nil { return .idle }
+        switch headline {
+        case .ask:
+            switch focusPrompt {
+            case .finished: return .done
+            case .drifted: return .idle
+            default: return .alert
+            }
+        case .focus: return .idle
+        case .alert: return headlineItem.map(pose(for:)) ?? .idle
+        case .allClear: return openTasks > 0 ? .idle : .bath
         }
+    }
+
+    private func pose(for item: AttentionItem) -> Pose {
         switch item.kind {
         case .waiting: return .deliver
         case .finished: return .done
         case .failed: return .worry
-        case .tab: return .alert
+        case .tab, .event: return .alert
         }
     }
 
-    private func react(_ pose: Pose, for seconds: TimeInterval) {
+    func react(_ pose: Pose, for seconds: TimeInterval) {
         reaction = pose
         reactionUntil = Date().addingTimeInterval(seconds)
         present(for: seconds)
@@ -248,13 +377,15 @@ final class MochiModel: ObservableObject {
 
     func add(_ item: AttentionItem) {
         items.insert(item, at: 0)
-        present(for: 6)
+        if interrupts(item) { present(for: 6) }
     }
 
     /// An alert from outside (the inbox). Replaces any earlier alert with the same key.
     func receive(_ item: AttentionItem) {
+        let replacesHeld = item.key != nil && items.contains { $0.key == item.key && .alert($0.id) == held }
         if let key = item.key { items.removeAll { $0.key == key } }
         if item.quiet { items.insert(item, at: 0) } else { add(item) }
+        if replacesHeld { held = .alert(item.id) }
     }
 
     /// An unread count that went up. One already listed just gets the new text, so a busy chat
@@ -279,7 +410,13 @@ final class MochiModel: ObservableObject {
     }
 
     func open(_ item: AttentionItem) {
-        switch item.target {
+        go(to: item.target)
+        dismiss(item)
+        react(.happy, for: 1.4)
+    }
+
+    func go(to target: Target) {
+        switch target {
         case .app(let bundleID):
             if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
                 NSWorkspace.shared.openApplication(at: url, configuration: .init())
@@ -293,8 +430,6 @@ final class MochiModel: ObservableObject {
         case .none:
             break
         }
-        dismiss(item)
-        react(.happy, for: 1.4)
     }
 
     func dismiss(_ item: AttentionItem) {
@@ -322,10 +457,18 @@ final class MochiModel: ObservableObject {
             add(AttentionItem(source: .grok, kind: .finished, title: "Grok finished replying", detail: "New answer", target: .appPath("/Applications/Grok Bot.app")))
         case .duetMessage:
             add(AttentionItem(source: .duet, kind: .tab, title: "Claude Duet has something new", detail: "1 unread", target: .url(URL(string: "https://claude.ai/duet")!)))
+        case .event:
+            let start = Date() + 480
+            setEvents(events + [DayEvent(id: "test-\(start.timeIntervalSince1970)", title: "Test event", start: start, end: start + 1800)])
         }
     }
 
     // MARK: Timing
+
+    /// A question was answered: let the pop-up go.
+    func settlePopup() {
+        presentUntil = min(presentUntil, Date().addingTimeInterval(1.2))
+    }
 
     func present(for seconds: TimeInterval) {
         presentUntil = max(presentUntil, Date().addingTimeInterval(seconds))
@@ -348,6 +491,8 @@ final class MochiModel: ObservableObject {
 
     func tick(now: Date) {
         startNewDayIfNeeded(now)
+        tickFocus(now)
+        tickCalendar(now)
 
         // Snoozed items come back as if they just arrived.
         for i in items.indices {
@@ -355,14 +500,14 @@ final class MochiModel: ObservableObject {
                 items[i].snoozedUntil = nil
                 items[i].arrivedAt = now
                 items[i].lastNagAt = nil
-                present(for: 6)
+                if interrupts(items[i]) { present(for: 6) }
             }
         }
 
         // Nag about anything that has waited too long.
         var shouldNag = false
-        for i in items.indices where items[i].snoozedUntil == nil && !items[i].quiet {
-            let since = items[i].lastNagAt ?? items[i].arrivedAt
+        for i in items.indices where items[i].snoozedUntil == nil && !items[i].quiet && items[i].source != .calendar && interrupts(items[i]) {
+            let since = max(items[i].lastNagAt ?? items[i].arrivedAt, quietEndedAt)
             let limit = items[i].lastNagAt == nil ? nagDelay : nagRepeat
             if now.timeIntervalSince(since) >= limit {
                 items[i].lastNagAt = now
@@ -372,12 +517,12 @@ final class MochiModel: ObservableObject {
         if shouldNag {
             if !nagging { nagging = true }
             present(for: 8)
-            Quack.play()
+            quack()
         }
 
         if reaction != nil, now >= reactionUntil { reaction = nil }
 
-        let nextFace = Face.at(now, waiting: !visibleItems.isEmpty, restless: restless)
+        let nextFace = Face.at(now, waiting: !visibleItems.isEmpty || focus != nil, restless: restless)
         if face != nextFace { face = nextFace }
 
         let stillPresenting = now < presentUntil

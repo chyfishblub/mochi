@@ -30,6 +30,11 @@ relies on the tab title showing a count, which is unconfirmed.
 Start at login: done (scripts/install-login-item.sh, LaunchAgent `local.mochi.duck`).
 Still to do: tune nag timing after a few days of real use.
 
-## Phase 6: Today's list — built, awaiting the user's verdict
+## Phase 6: Today's list — done
 Tasks for the day under the garden, shown on hover. Carries unfinished tasks over.
 
+## Next: Mochi as a productivity assistant — in progress
+Done: the streamlined panel (liked by the user). Calendar built, and their real events show. Focus timer built, waiting for their verdict.
+Skipped for now: the signing certificate (the user has not said yes).
+Still to do: day planning, Gmail.
+See plans/productivity-assistant.md and design/plan/target-look.png.

@@ -21,6 +21,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>CFBundleVersion</key><string>1</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>NSAppleEventsUsageDescription</key><string>Mochi looks at your tab titles to spot unread messages, and jumps to the tab when you click its bubble. Nothing leaves your Mac.</string>
+    <key>NSCalendarsFullAccessUsageDescription</key><string>Mochi shows today's events and tells you before they start. It never changes your calendar, and nothing leaves your Mac.</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
 </dict>

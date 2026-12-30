@@ -1,9 +1,11 @@
 # Mochi
 
 A pixel duckling in a flower hat who lives in your Mac's notch and tells you when something needs you.
-Click a bubble and Mochi takes you straight there.
+Mochi shows the most important thing in one bubble, and a click takes you straight there.
+Hover over the duck for everything else that's waiting, today's events and your tasks.
+Pick a task and Mochi keeps you on it with a focus timer.
 
-![Mochi's panel with alerts from Claude, Chrome and Grok](preview/7-open-full.png)
+![Mochi's bubble, with a notepad below listing what needs you and today's tasks](preview/11-today.png)
 
 ## What Mochi watches
 
@@ -13,9 +15,13 @@ Click a bubble and Mochi takes you straight there.
 | **Chrome tabs** | The unread number in a tab's title goes up, like "(3) Slack" | That exact tab |
 | **Grok Bot** | Its Dock badge goes up | Grok Bot |
 | **Claude Duet** | Its Dock badge, or the number on its Chrome tab, goes up | Claude Duet |
+| **Your calendar** | An event is 10 minutes away, and again when it starts | The video call, or Calendar |
 
 Mochi is gentle first: a silent bubble. Ignore it for three minutes and Mochi flaps and quacks.
-Right-click a bubble to snooze it or ignore that website. On a screen without a notch, Mochi sits at the top centre.
+Calendar events are only ever a silent bubble.
+The bubble shows an event that is about to start first, then Claude questions and problems, then whatever is newest. Use its buttons to open, snooze or
+dismiss it. Right-click a bubble or a line under **Needs you** to snooze it or ignore that website.
+On a screen without a notch, Mochi sits at the top centre.
 
 ![Mochi's twelve actions](design/mochi-final.gif)
 
@@ -23,9 +29,30 @@ Right-click a bubble to snooze it or ignore that website. On a screen without a 
 
 Hover over Mochi to see your tasks for the day. Click **Add a task**, type, and press Return. Click a task to tick it off,
 or right-click it to edit it, move it to the top or delete it. Unfinished tasks move to the next day and show how long
-they've been waiting. Finished ones clear overnight. Mochi never nags about the list.
+they've been waiting. Finished ones fold into the "1 of 4 done" line (click it to see them) and clear overnight.
+Mochi never nags about the list.
 
-![Today's list under Mochi's garden](preview/11-today.png)
+## Focus timer
+
+Hover over a task and press its play button. Pick how long, and how often Mochi should check you're still on it.
+While Mochi is closed, the time left sits beside the notch and grass grows along the bottom, with a flower at each check-in.
+
+While you focus, only calendar events and Claude questions or problems pop out. Everything else is listed quietly. Mochi quacks once at
+each check-in and at the finish, and pauses if your Mac sleeps.
+
+![A focus session with its check-ins](preview/14-focus-open.png)
+
+## Your calendar
+
+Today's events sit above your tasks. Mochi reads them from the Mac's Calendar app, so anything synced there shows up,
+Google Calendar included. For Google, set **Calendar → Settings → Accounts → Refresh Calendars** to *Every minute*,
+or new events can take 15 minutes to arrive.
+
+Time you blocked for yourself has a play button that starts a focus session for the time that is left.
+A meeting (an event with guests or a video link) pauses the session when it starts.
+Right-click the duck and open **Calendars** to choose which ones count.
+
+![Today's events above the tasks](preview/18-calendar.png)
 
 ## Install
 
@@ -39,6 +66,7 @@ open build/Mochi.app
 ```
 
 macOS asks once whether Mochi may control Google Chrome. That is how it reads tab titles and jumps to a tab.
+It also asks whether Mochi may see your calendar; say no and everything else still works.
 It asks again after each rebuild.
 
 Then, if you like:
@@ -56,7 +84,8 @@ To try Mochi without waiting for a real alert, hover over the notch, right-click
 
 Mochi makes no network connections and has no analytics. Chrome tab titles and addresses are read every three seconds
 and kept only in memory, and incognito windows are skipped. The Claude hook passes on what happened and the project's
-folder name, not your conversation. Your task list is a small file in `~/Library/Application Support/Mochi`.
+folder name, not your conversation. Calendar events are read but never changed or saved.
+Your task list is a small file in `~/Library/Application Support/Mochi`.
 
 ## Limits
 
