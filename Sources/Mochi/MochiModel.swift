@@ -90,9 +90,89 @@ final class MochiModel: ObservableObject {
     static let maxRows = 4
 
     var visibleItems: [AttentionItem] { items.filter { $0.snoozedUntil == nil } }
-    var expanded: Bool { hovered || presenting }
+    var expanded: Bool { hovered || presenting || typing }
     /// True once anything has been ignored long enough to be nagged about.
     var restless: Bool { visibleItems.contains { $0.lastNagAt != nil } }
+
+    // MARK: Today's list
+
+    @Published private(set) var tasks: [DayTask] = []
+    @Published var hoveredTask: UUID?
+    /// The add-a-task field is open and has the keyboard.
+    @Published var typing = false { didSet { if typing != oldValue { onTyping(typing) } } }
+    @Published var draft = ""
+    /// Set when the field is changing an existing task rather than adding one.
+    private var editingTask: UUID?
+    /// Lends the keyboard to the panel and gives it back. Set by AppDelegate.
+    var onTyping: (Bool) -> Void = { _ in }
+    /// Nil until loaded, so previews never touch the user's own list.
+    private var tasksFile: URL?
+    private var day = Calendar.current.startOfDay(for: Date())
+
+    /// Unfinished first, finished at the bottom.
+    var orderedTasks: [DayTask] { tasks.filter { $0.doneAt == nil } + tasks.filter { $0.doneAt != nil } }
+    var openTasks: Int { tasks.filter { $0.doneAt == nil }.count }
+    /// Only when the user looks: an alert popping out does not bring the list with it.
+    var showsTasks: Bool { hovered || typing }
+
+    func loadTasks(from file: URL, now: Date = Date()) {
+        tasksFile = file
+        tasks = TaskFile.load(file).rolledOver(to: now)
+    }
+
+    func setTasks(_ new: [DayTask]) {
+        tasks = new
+        if let tasksFile { TaskFile.save(new, to: tasksFile) }
+    }
+
+    func submitDraft() {
+        let title = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { cancelDraft(); return }
+        if let id = editingTask {
+            setTasks(tasks.map { var t = $0; if t.id == id { t.title = title }; return t })
+            cancelDraft()
+        } else {
+            setTasks(tasks + [DayTask(title: title)])
+            draft = ""
+        }
+    }
+
+    func cancelDraft() {
+        draft = ""
+        editingTask = nil
+        typing = false
+    }
+
+    /// The user clicked into another app. Half-typed new tasks are kept, half-made edits are not.
+    func leaveField() {
+        if editingTask != nil { cancelDraft() } else { typing = false }
+    }
+
+    func edit(_ task: DayTask) {
+        editingTask = task.id
+        draft = task.title
+        typing = true
+    }
+
+    func toggle(_ task: DayTask) {
+        let finishing = task.doneAt == nil
+        setTasks(tasks.map { var t = $0; if t.id == task.id { t.doneAt = finishing ? Date() : nil }; return t })
+        if finishing { react(openTasks == 0 ? .done : .happy, for: openTasks == 0 ? 2.5 : 1.2) }
+    }
+
+    func moveToTop(_ task: DayTask) { setTasks([task] + tasks.filter { $0.id != task.id }) }
+
+    func remove(_ task: DayTask) {
+        if editingTask == task.id { cancelDraft() }
+        setTasks(tasks.filter { $0.id != task.id })
+    }
+
+    private func startNewDayIfNeeded(_ now: Date) {
+        let today = Calendar.current.startOfDay(for: now)
+        guard today != day else { return }
+        day = today
+        setTasks(tasks.rolledOver(to: now))
+    }
 
     // MARK: Connections
 
@@ -121,6 +201,8 @@ final class MochiModel: ObservableObject {
         return CGSize(width: gap + MochiModel.wing * 2, height: metrics.menuBarHeight)
     }
 
+    private var tasksHeight: CGFloat { showsTasks ? TodayCard.height(tasks: tasks.count) + MochiModel.frame : 0 }
+
     var expandedSize: CGSize {
         let count = visibleItems.count
         let rows = CGFloat(max(1, min(count, MochiModel.maxRows)))
@@ -128,7 +210,7 @@ final class MochiModel: ObservableObject {
         if count > MochiModel.maxRows { content += 22 }
         content = max(content, MochiModel.minContent)
         let width = max(460, collapsedSize.width + 150)
-        return CGSize(width: width, height: metrics.menuBarHeight + content + MochiModel.padding * 2 + MochiModel.frame)
+        return CGSize(width: width, height: metrics.menuBarHeight + content + MochiModel.padding * 2 + MochiModel.frame + tasksHeight)
     }
 
     var islandSize: CGSize { expanded ? expandedSize : collapsedSize }
@@ -145,7 +227,9 @@ final class MochiModel: ObservableObject {
     var pose: Pose {
         if let reaction { return reaction }
         if nagging { return .flap }
-        guard let item = visibleItems.first(where: { $0.id == hoveredItem }) ?? visibleItems.first else { return .bath }
+        guard let item = visibleItems.first(where: { $0.id == hoveredItem }) ?? visibleItems.first else {
+            return openTasks > 0 ? .idle : .bath
+        }
         switch item.kind {
         case .waiting: return .deliver
         case .finished: return .done
@@ -263,6 +347,8 @@ final class MochiModel: ObservableObject {
     }
 
     func tick(now: Date) {
+        startNewDayIfNeeded(now)
+
         // Snoozed items come back as if they just arrived.
         for i in items.indices {
             if let until = items[i].snoozedUntil, until <= now {

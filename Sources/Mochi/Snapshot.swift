@@ -9,9 +9,10 @@ enum Snapshot {
         let notch = IslandMetrics(menuBarHeight: 32, notchWidth: 185, hasNotch: true)
         let plain = IslandMetrics(menuBarHeight: 25, notchWidth: 0, hasNotch: false)
 
-        func shot(_ name: String, metrics: IslandMetrics, tests: [TestAlert], hovered: Bool, nagging: Bool = false, over: Int? = nil) {
+        func shot(_ name: String, metrics: IslandMetrics, tests: [TestAlert], hovered: Bool, nagging: Bool = false, over: Int? = nil, tasks: [DayTask] = []) {
             let model = MochiModel()
             model.metrics = metrics
+            model.setTasks(tasks)
             tests.forEach { model.addTest($0) }
             model.presenting = false
             model.hovered = hovered
@@ -19,7 +20,7 @@ enum Snapshot {
             if nagging, !model.items.isEmpty { model.items[0].lastNagAt = Date() }
             if let over { model.hoveredItem = model.items[over].id }
             let view = IslandView(model: model)
-                .frame(width: IslandPanel.size.width, height: 380)
+                .frame(width: IslandPanel.size.width, height: model.islandSize.height + 24)
                 .background(Color(red: 0.55, green: 0.68, blue: 0.80))
             let renderer = ImageRenderer(content: view)
             renderer.scale = 2
@@ -38,6 +39,13 @@ enum Snapshot {
         shot("8-hover", metrics: notch, tests: [.claudeWaiting, .claudeError], hovered: true, over: 1)
         shot("9-nagging", metrics: notch, tests: [.claudeWaiting], hovered: true, nagging: true)
         shot("10-duet", metrics: notch, tests: [.chromeTab, .grokReply, .duetMessage], hovered: true)
+        let day: TimeInterval = 86_400
+        shot("11-today", metrics: notch, tests: [.claudeWaiting], hovered: true, tasks: [
+            DayTask(title: "Send the brand book to print", addedAt: Date() - 2 * day),
+            DayTask(title: "Reply to the workshop group", addedAt: Date() - day),
+            DayTask(title: "Sketch three landing page ideas"),
+            DayTask(title: "Water the plants", doneAt: Date()),
+        ])
         shot("5-external-peek", metrics: plain, tests: [.claudeFinished], hovered: false)
         shot("6-external-open", metrics: plain, tests: [.claudeError], hovered: true, nagging: true)
     }

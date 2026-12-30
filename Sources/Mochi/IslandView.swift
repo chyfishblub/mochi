@@ -24,6 +24,8 @@ struct IslandView: View {
         .clipShape(shape)
         .animation(spring, value: expanded)
         .animation(spring, value: model.visibleItems.count)
+        .animation(spring, value: model.tasks)
+        .animation(spring, value: model.showsTasks)
         .animation(spring, value: model.metrics)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
@@ -71,7 +73,7 @@ struct IslandView: View {
             HStack {
                 Text("Mochi says…")
                 Spacer()
-                Text(items.isEmpty ? "All clear" : "\(items.count) waiting")
+                Text(status(waiting: items.count))
                     .foregroundStyle(Sprites.lilac)
             }
             .font(.system(size: 12, weight: .bold, design: .rounded))
@@ -109,7 +111,21 @@ struct IslandView: View {
             }
             .padding(.horizontal, MochiModel.frame)
             .padding(.bottom, MochiModel.frame)
+
+            if model.showsTasks {
+                TodayCard(model: model)
+                    .padding(.horizontal, MochiModel.frame)
+                    .padding(.bottom, MochiModel.frame)
+                    .transition(.opacity)
+            }
         }
+    }
+
+    private func status(waiting: Int) -> String {
+        var parts: [String] = []
+        if waiting > 0 { parts.append("\(waiting) waiting") }
+        if model.openTasks > 0 { parts.append("\(model.openTasks) to do") }
+        return parts.isEmpty ? "All clear" : parts.joined(separator: " · ")
     }
 
     @ViewBuilder
@@ -160,7 +176,7 @@ private struct Meadow: View {
 }
 
 /// Cream speech bubble with a pixel outline, a lilac lower edge and an optional tail toward Mochi.
-private struct BubbleBox: View {
+struct BubbleBox: View {
     var highlighted = false
     var hasTail = false
 

@@ -18,6 +18,8 @@ on the laptop needs attention. Clicking a bubble jumps to the thing that needs t
   few minutes Mochi flaps, bounces and quacks softly. Sound on nag only.
 - **Quiet:** right-click a bubble to snooze that one item (10 min / 1 hour).
   No global quiet mode, no Focus-mode syncing.
+- **Today's list:** kept in Mochi itself, not Reminders. Shown on hover only: no pop-ups, no
+  nagging. Unfinished tasks move to the next day with a note of how long they have waited.
 - **Hover** over Mochi to see everything still waiting.
 
 ## Tech
@@ -38,6 +40,11 @@ on the laptop needs attention. Clicking a bubble jumps to the thing that needs t
   `Sources/Mochi/Sprites.swift`. Preview without a window: `MOCHI_SNAPSHOT=<folder>`.
   Always check the real window too: `MOCHI_LIVESHOT=<folder>` (the two can differ).
 - No `@State`: its macro plugin needs full Xcode. Keep view state in MochiModel.
+
+- Today's list: `Tasks.swift` (saving, rollover) and `TodayCard.swift` (the notepad). It sits below
+  the garden so alert bubbles never move when the user hovers. The panel takes the keyboard only
+  while a task is being typed. Previews never load the user's own list. To test typing live, set
+  `MOCHI_TASKS=<throwaway file>` together with `MOCHI_LIVESHOT`.
 
 ## Where alerts come from
 - **Claude sessions:** `hooks/claude-hook.sh` drops files in the inbox folder (`Inbox.swift`).

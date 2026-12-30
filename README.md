@@ -19,6 +19,14 @@ Right-click a bubble to snooze it or ignore that website. On a screen without a 
 
 ![Mochi's twelve actions](design/mochi-final.gif)
 
+## Today's list
+
+Hover over Mochi to see your tasks for the day. Click **Add a task**, type, and press Return. Click a task to tick it off,
+or right-click it to edit it, move it to the top or delete it. Unfinished tasks move to the next day and show how long
+they've been waiting. Finished ones clear overnight. Mochi never nags about the list.
+
+![Today's list under Mochi's garden](preview/11-today.png)
+
 ## Install
 
 You need macOS 15 or later and Apple's Command Line Tools (`xcode-select --install`). Xcode is not needed.
@@ -48,7 +56,7 @@ To try Mochi without waiting for a real alert, hover over the notch, right-click
 
 Mochi makes no network connections and has no analytics. Chrome tab titles and addresses are read every three seconds
 and kept only in memory, and incognito windows are skipped. The Claude hook passes on what happened and the project's
-folder name, not your conversation.
+folder name, not your conversation. Your task list is a small file in `~/Library/Application Support/Mochi`.
 
 ## Limits
 

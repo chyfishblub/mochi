@@ -29,3 +29,7 @@ relies on the tab title showing a count, which is unconfirmed.
 ## Phase 5: Daily-life polish
 Start at login: done (scripts/install-login-item.sh, LaunchAgent `local.mochi.duck`).
 Still to do: tune nag timing after a few days of real use.
+
+## Phase 6: Today's list — built, awaiting the user's verdict
+Tasks for the day under the garden, shown on hover. Carries unfinished tasks over.
+
